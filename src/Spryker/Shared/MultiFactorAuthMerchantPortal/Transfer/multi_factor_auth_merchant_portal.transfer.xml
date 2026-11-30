@@ -13,6 +13,7 @@
         <property name="user" type="User"/>
         <property name="multiFactorAuthCode" type="MultiFactorAuthCode"/>
         <property name="status" type="int"/>
+        <property name="isCodeSendLimitReached" type="bool"/>
     </transfer>
 
     <transfer name="MultiFactorAuthTypesCollection" strict="true">

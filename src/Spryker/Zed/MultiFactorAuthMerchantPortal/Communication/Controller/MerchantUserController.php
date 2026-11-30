@@ -81,6 +81,8 @@ class MerchantUserController extends AbstractController
      */
     protected const MESSAGE_SENDING_CODE_ERROR = 'Something went wrong while sending your code. Please try again later or contact the system administrator.';
 
+    protected const string MESSAGE_CODE_SEND_LIMIT_REACHED_ERROR = 'Too many verification codes were requested. Please try again later.';
+
     /**
      * @var string
      */
@@ -180,21 +182,28 @@ class MerchantUserController extends AbstractController
 
         if ($codeValidationForm->isSubmitted() === false) {
             try {
-                $this->sendUserCode($multiFactorAuthType, $userTransfer, $request);
-
-                return $this->returnSendCodeResponse(['form' => $codeValidationForm->createView()], $responseType);
+                $isCodeSendLimitReached = $this->sendUserCode($multiFactorAuthType, $userTransfer, $request);
             } catch (Throwable $e) {
                 return $this->returnSendCodeResponse([
                     'form' => $codeValidationForm->createView(),
                     'errorMessage' => static::MESSAGE_SENDING_CODE_ERROR,
                 ], $responseType);
             }
+
+            if ($isCodeSendLimitReached === true) {
+                return $this->returnSendCodeResponse([
+                    'form' => $codeValidationForm->createView(),
+                    'errorMessage' => static::MESSAGE_CODE_SEND_LIMIT_REACHED_ERROR,
+                ], $responseType);
+            }
+
+            return $this->returnSendCodeResponse(['form' => $codeValidationForm->createView()], $responseType);
         }
 
         return $this->executeCodeValidation($request, $codeValidationForm, $userTransfer);
     }
 
-    protected function sendUserCode(string $multiFactorAuthType, UserTransfer $userTransfer, Request $request): void
+    protected function sendUserCode(string $multiFactorAuthType, UserTransfer $userTransfer, Request $request): bool
     {
         foreach ($this->getFactory()->getUserMultiFactorAuthPlugins() as $plugin) {
             if ($plugin->isApplicable($multiFactorAuthType) === false) {
@@ -210,7 +219,13 @@ class MerchantUserController extends AbstractController
                 ->setType($multiFactorAuthType);
 
             $plugin->sendCode($multiFactorAuthTransfer);
+
+            if ($multiFactorAuthTransfer->getIsCodeSendLimitReached() === true) {
+                return true;
+            }
         }
+
+        return false;
     }
 
     /**

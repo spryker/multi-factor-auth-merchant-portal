@@ -6,3 +6,4 @@ Continue,Continue
 "We send you a one-time code. For Email, check the inbox of the email address you use for this account.","We send you a one-time code. For Email, check the inbox of the email address you use for this account."
 "Enter the code to confirm. From now on, you enter a new code after your password every time you sign in.","Enter the code to confirm. From now on, you enter a new code after your password every time you sign in."
 "You can turn this off at any time by clicking ""Deactivate"". To confirm, we ask you for a code.","You can turn this off at any time by clicking ""Deactivate"". To confirm, we ask you for a code."
+"Too many verification codes were requested. Please try again later.","Too many verification codes were requested. Please try again later."

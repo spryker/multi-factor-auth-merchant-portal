@@ -6,3 +6,4 @@ Continue,Weiter
 "We send you a one-time code. For Email, check the inbox of the email address you use for this account.","Wir senden Ihnen einen Einmalcode. Bei E-Mail finden Sie ihn im Posteingang der E-Mail-Adresse, die Sie für dieses Konto verwenden."
 "Enter the code to confirm. From now on, you enter a new code after your password every time you sign in.","Geben Sie den Code zur Bestätigung ein. Ab jetzt geben Sie bei jeder Anmeldung nach Ihrem Passwort einen neuen Code ein."
 "You can turn this off at any time by clicking ""Deactivate"". To confirm, we ask you for a code.","Sie können dies jederzeit mit „Deaktivieren“ ausschalten. Zur Bestätigung fragen wir Sie nach einem Code."
+"Too many verification codes were requested. Please try again later.","Es wurden zu viele Bestätigungscodes angefordert. Bitte versuchen Sie es später erneut."
