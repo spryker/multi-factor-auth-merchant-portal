@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { AjaxActionService } from '@spryker/ajax-action';
 import { Observable, of, Subject } from 'rxjs';
-import { catchError, switchMap, takeUntil } from 'rxjs/operators';
+import { catchError, finalize, map, switchMap, takeUntil } from 'rxjs/operators';
 
 interface SubmitEvent extends Event {
     submitter: HTMLElement | null;
@@ -32,6 +32,7 @@ interface ActionResponse {
 }
 
 const REDIRECT_ACTION_TYPE = 'redirect';
+const CSRF_TOKEN_SELECTOR = 'input[name$="[_token]"]';
 
 @Component({
     standalone: false,
@@ -51,6 +52,7 @@ export class MfaHandlerComponent implements OnChanges, OnInit, AfterContentInit,
     private formSubmitHandler: ((event: Event) => void) | null = null;
     private ajaxFormSubmitHandler: ((event: Event) => void) | null = null;
     private isLoginSubmitted = false;
+    private isCsrfTokenStale = false;
 
     constructor(
         private httpClient: HttpClient,
@@ -202,12 +204,20 @@ export class MfaHandlerComponent implements OnChanges, OnInit, AfterContentInit,
 
     private processFormSubmission(submission: FormSubmission): Observable<unknown> {
         const { form, event, isAjax } = submission;
-        const formData = new FormData(form);
 
         if (!isAjax || !event) {
-            formData.append('form_selector', this.formSelector);
-            return this.makeRequest(formData);
+            return this.refreshStaleCsrfToken(form).pipe(
+                switchMap(() => {
+                    const formData = new FormData(form);
+                    formData.append('form_selector', this.formSelector);
+
+                    return this.makeRequest(formData);
+                }),
+                finalize(() => (this.isCsrfTokenStale = this.isLogin)),
+            );
         }
+
+        const formData = new FormData(form);
 
         const submitElement = event.submitter;
         if (submitElement) {
@@ -221,6 +231,34 @@ export class MfaHandlerComponent implements OnChanges, OnInit, AfterContentInit,
 
         formData.append('ajax_form_selector', this.ajaxFormSelector);
         return this.makeRequest(formData);
+    }
+
+    private refreshStaleCsrfToken(form: HTMLFormElement): Observable<void> {
+        const tokenInput = form.querySelector<HTMLInputElement>(CSRF_TOKEN_SELECTOR);
+
+        if (!this.isCsrfTokenStale || !tokenInput) {
+            return of(undefined);
+        }
+
+        return this.httpClient.get(window.location.href, { responseType: 'text' }).pipe(
+            map((html) => {
+                const page = new DOMParser().parseFromString(html, 'text/html');
+                const freshTokenInput = page.querySelector<HTMLInputElement>(`input[name="${tokenInput.name}"]`);
+
+                if (!freshTokenInput) {
+                    console.error('MFA Handler: the login page returned no CSRF token, the login attempt will fail.');
+
+                    return;
+                }
+
+                tokenInput.value = freshTokenInput.value;
+            }),
+            catchError((error) => {
+                console.error('MFA Handler: refreshing the login CSRF token failed.', error);
+
+                return of(undefined);
+            }),
+        );
     }
 
     private makeRequest(formData: FormData): Observable<unknown> {

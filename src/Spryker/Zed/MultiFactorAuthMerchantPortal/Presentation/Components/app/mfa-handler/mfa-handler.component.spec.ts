@@ -7,6 +7,9 @@ import { MfaHandlerComponent } from './mfa-handler.component';
 
 const LOGIN_URL = '/security-merchant-portal-gui/login_check';
 const REDIRECT_RESPONSE = { actions: [{ type: 'redirect', url: '/dashboard-merchant-portal-gui/dashboard' }] };
+const STALE_CSRF_TOKEN = 'stale-csrf-token';
+const FRESH_CSRF_TOKEN = 'fresh-csrf-token';
+const LOGIN_PAGE_HTML = `<form name="login-form"><input name="login-form[_token]" value="${FRESH_CSRF_TOKEN}" /></form>`;
 const OPEN_MODAL_RESPONSE = {
     actions: [{ type: 'open-modal', url: '/multi-factor-auth-merchant-portal/user/get-enabled-types' }],
 };
@@ -17,6 +20,7 @@ const OPEN_MODAL_RESPONSE = {
     template: `
         <form name="login-form" action="${LOGIN_URL}" method="post">
             <input name="login-form[username]" value="merchant@spryker.com" />
+            <input name="login-form[_token]" value="${STALE_CSRF_TOKEN}" />
         </form>
         <mp-mfa-handler formSelector="form[name=login-form]" url="${LOGIN_URL}" [isLogin]="isLogin"></mp-mfa-handler>
     `,
@@ -72,6 +76,16 @@ describe('MfaHandlerComponent', () => {
         return form.dispatchEvent(new Event('submit', { cancelable: true }));
     }
 
+    function expectLoginPageRequest() {
+        return httpTestingController.expectOne(
+            (request) => request.method === 'GET' && request.url === window.location.href,
+        );
+    }
+
+    function getSubmittedCsrfToken(): FormDataEntryValue | null {
+        return (httpTestingController.expectOne(LOGIN_URL).request.body as FormData).get('login-form[_token]');
+    }
+
     describe('login form', () => {
         it('should send a second submission while the first one is pending as no request', () => {
             const fixture = createFixture(TestLoginComponent);
@@ -99,8 +113,42 @@ describe('MfaHandlerComponent', () => {
             httpTestingController.expectOne(LOGIN_URL).flush(OPEN_MODAL_RESPONSE);
 
             submitForm(fixture);
+            expectLoginPageRequest().flush(LOGIN_PAGE_HTML);
 
             httpTestingController.expectOne(LOGIN_URL);
+        });
+
+        it('should send the rendered CSRF token on the first submission without loading the login page', () => {
+            const fixture = createFixture(TestLoginComponent);
+
+            submitForm(fixture);
+
+            expect(getSubmittedCsrfToken()).toBe(STALE_CSRF_TOKEN);
+        });
+
+        it('should send a fresh CSRF token from the login page on a submission after a previous login attempt', () => {
+            const fixture = createFixture(TestLoginComponent);
+            submitForm(fixture);
+            httpTestingController.expectOne(LOGIN_URL).flush(OPEN_MODAL_RESPONSE);
+
+            submitForm(fixture);
+            expectLoginPageRequest().flush(LOGIN_PAGE_HTML);
+
+            expect(getSubmittedCsrfToken()).toBe(FRESH_CSRF_TOKEN);
+        });
+
+        it('should send the submission and log an error when the login page cannot be loaded', () => {
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            const fixture = createFixture(TestLoginComponent);
+            submitForm(fixture);
+            httpTestingController.expectOne(LOGIN_URL).flush(OPEN_MODAL_RESPONSE);
+
+            submitForm(fixture);
+            expectLoginPageRequest().flush('', { status: 500, statusText: 'Server Error' });
+
+            expect(getSubmittedCsrfToken()).toBe(STALE_CSRF_TOKEN);
+            expect(consoleErrorSpy).toHaveBeenCalled();
+            consoleErrorSpy.mockRestore();
         });
 
         it('should send a submission after the page is restored from the back-forward cache', () => {
@@ -112,6 +160,7 @@ describe('MfaHandlerComponent', () => {
 
             window.dispatchEvent(pageShowEvent);
             submitForm(fixture);
+            expectLoginPageRequest().flush(LOGIN_PAGE_HTML);
 
             httpTestingController.expectOne(LOGIN_URL);
         });
